@@ -1,0 +1,23 @@
+### Test ML Forecast Import
+POST https://localhost:7012/api/branchhealthforecasts/import
+Content-Type: application/json
+
+###
+
+### Get All Forecasts
+GET https://localhost:7012/api/branchhealthforecasts
+
+###
+
+### Get All Summaries
+GET https://localhost:7012/api/branchhealthsummaries
+
+###
+
+### Get Forecast by Branch (replace {branchId} with actual ID)
+GET https://localhost:7012/api/branchhealthforecasts/branch/1
+
+###
+
+### Get Summary by Branch (replace {branchId} with actual ID)
+GET https://localhost:7012/api/branchhealthsummaries/branch/1

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authentication Test - Brewlytics</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 { color: #333; margin-top: 0; }
+        h2 { color: #666; font-size: 18px; margin-top: 0; }
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+        button:hover { background: #2563eb; }
+        button.secondary {
+            background: #6b7280;
+        }
+        button.secondary:hover {
+            background: #4b5563;
+        }
+        pre {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 13px;
+        }
+        .status {
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-weight: 500;
+            display: inline-block;
+            margin-bottom: 10px;
+        }
+        .status.success { background: #dcfce7; color: #166534; }
+        .status.error { background: #fee2e2; color: #991b1b; }
+        .status.warning { background: #fef3c7; color: #92400e; }
+        .info { background: #dbeafe; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <h1>🔐 Brewlytics Authentication Test</h1>
+    
+    <div class="info">
+        <strong>Purpose:</strong> This page helps you verify that your authentication is working correctly for the AI Predictions feature.
+    </div>
+
+    <div class="card">
+        <h2>1. Check Local Storage</h2>
+        <button onclick="checkLocalStorage()">Check Session</button>
+        <div id="localStorage-result"></div>
+    </div>
+
+    <div class="card">
+        <h2>2. Test Debug Endpoint</h2>
+        <button onclick="testDebugEndpoint()">Test API</button>
+        <div id="debug-result"></div>
+    </div>
+
+    <div class="card">
+        <h2>3. Test Branches Endpoint</h2>
+        <button onclick="testBranchesEndpoint()">Get Branches</button>
+        <div id="branches-result"></div>
+    </div>
+
+    <div class="card">
+        <h2>4. Test Data Summary</h2>
+        <button onclick="testDataSummary()">Get Data Summary</button>
+        <div id="summary-result"></div>
+    </div>
+
+    <div class="card">
+        <h2>5. Quick Actions</h2>
+        <button onclick="clearSession()" class="secondary">Clear Session</button>
+        <button onclick="window.location.href='/login'" class="secondary">Go to Login</button>
+        <button onclick="window.location.href='/analytics/predictions'">Go to Predictions</button>
+    </div>
+
+    <script>
+        function checkLocalStorage() {
+            const result = document.getElementById('localStorage-result');
+            try {
+                const session = localStorage.getItem('brewlytics.session');
+                if (!session) {
+                    result.innerHTML = `
+                        <div class="status error">❌ No session found</div>
+                        <p>You need to login first. Click "Go to Login" below.</p>
+                    `;
+                    return;
+                }
+                
+                const parsed = JSON.parse(session);
+                result.innerHTML = `
+                    <div class="status success">✅ Session found</div>
+                    <pre>${JSON.stringify(parsed, null, 2)}</pre>
+                `;
+            } catch (err) {
+                result.innerHTML = `
+                    <div class="status error">❌ Error</div>
+                    <pre>${err.message}</pre>
+                `;
+            }
+        }
+
+        async function testDebugEndpoint() {
+            const result = document.getElementById('debug-result');
+            result.innerHTML = '<p>Loading...</p>';
+            
+            try {
+                const session = localStorage.getItem('brewlytics.session');
+                if (!session) {
+                    result.innerHTML = '<div class="status error">❌ No session - login first</div>';
+                    return;
+                }
+                
+                const userId = JSON.parse(session).userId;
+                const res = await fetch('/api/branchhealthforecasts/debug-info', {
+                    credentials: 'include',
+                    headers: {
+                        'X-User-Id': userId.toString()
+                    }
+                });
+                
+                if (!res.ok) {
+                    result.innerHTML = `
+                        <div class="status error">❌ ${res.status} ${res.statusText}</div>
+                        <p>Authentication failed. Try logging out and logging in again.</p>
+                    `;
+                    return;
+                }
+                
+                const data = await res.json();
+                result.innerHTML = `
+                    <div class="status success">✅ API working</div>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (err) {
+                result.innerHTML = `
+                    <div class="status error">❌ Error</div>
+                    <pre>${err.message}</pre>
+                `;
+            }
+        }
+
+        async function testBranchesEndpoint() {
+            const result = document.getElementById('branches-result');
+            result.innerHTML = '<p>Loading...</p>';
+            
+            try {
+                const session = localStorage.getItem('brewlytics.session');
+                if (!session) {
+                    result.innerHTML = '<div class="status error">❌ No session - login first</div>';
+                    return;
+                }
+                
+                const userId = JSON.parse(session).userId;
+                const res = await fetch('/api/branches', {
+                    credentials: 'include',
+                    headers: {
+                        'X-User-Id': userId.toString()
+                    }
+                });
+                
+                if (!res.ok) {
+                    result.innerHTML = `
+                        <div class="status error">❌ ${res.status} ${res.statusText}</div>
+                    `;
+                    return;
+                }
+                
+                const data = await res.json();
+                result.innerHTML = `
+                    <div class="status success">✅ Found ${data.length} branches</div>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (err) {
+                result.innerHTML = `
+                    <div class="status error">❌ Error</div>
+                    <pre>${err.message}</pre>
+                `;
+            }
+        }
+
+        async function testDataSummary() {
+            const result = document.getElementById('summary-result');
+            result.innerHTML = '<p>Loading...</p>';
+            
+            try {
+                const session = localStorage.getItem('brewlytics.session');
+                if (!session) {
+                    result.innerHTML = '<div class="status error">❌ No session - login first</div>';
+                    return;
+                }
+                
+                const userId = JSON.parse(session).userId;
+                const res = await fetch('/api/branchhealthforecasts/data-summary', {
+                    credentials: 'include',
+                    headers: {
+                        'X-User-Id': userId.toString()
+                    }
+                });
+                
+                if (!res.ok) {
+                    result.innerHTML = `
+                        <div class="status error">❌ ${res.status} ${res.statusText}</div>
+                    `;
+                    return;
+                }
+                
+                const data = await res.json();
+                result.innerHTML = `
+                    <div class="status success">✅ Data summary loaded</div>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                `;
+            } catch (err) {
+                result.innerHTML = `
+                    <div class="status error">❌ Error</div>
+                    <pre>${err.message}</pre>
+                `;
+            }
+        }
+
+        function clearSession() {
+            if (confirm('This will log you out. Continue?')) {
+                localStorage.removeItem('brewlytics.session');
+                alert('Session cleared. Please login again.');
+                window.location.href = '/login';
+            }
+        }
+
+        // Auto-check on load
+        window.addEventListener('load', () => {
+            checkLocalStorage();
+        });
+    </script>
+</body>
+</html>

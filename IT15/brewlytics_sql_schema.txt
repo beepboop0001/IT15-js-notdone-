@@ -1,0 +1,376 @@
+
+-- Brewlytics Database Schema (Updated: May 13, 2026)
+-- Ordered to avoid Foreign Key conflicts
+-- Data rules applied:
+-- ID = INT -> SQL Server INT with IDENTITY
+-- Text = NVARCHAR(MAX)
+-- Decimal = DECIMAL(18,2)
+-- DateTime = DATETIME2
+
+/* ===============================
+   Layer 1 — Core Tenant Structure
+   =============================== */
+
+CREATE TABLE Cafe (
+    CafeID INT IDENTITY(1,1) PRIMARY KEY,
+    Name NVARCHAR(MAX),
+    Address NVARCHAR(MAX),
+    ContactEmail NVARCHAR(MAX),
+    ContactPhone NVARCHAR(MAX),
+    OwnerName NVARCHAR(MAX),
+    Status NVARCHAR(MAX),
+    CreatedAt DATETIME2
+);
+
+CREATE TABLE Branch (
+    BranchID INT IDENTITY(1,1) PRIMARY KEY,
+    CafeID INT NOT NULL,
+    Name NVARCHAR(MAX) NOT NULL,
+    ManagerName NVARCHAR(MAX),
+    ManagerID INT,
+    IsActive BIT NOT NULL,
+    CreatedAt DATETIME2,
+    DeactivatedAt DATETIME2,
+    DeactivationReason NVARCHAR(MAX),
+    FOREIGN KEY (CafeID) REFERENCES Cafe(CafeID),
+    FOREIGN KEY (ManagerID) REFERENCES Users(UserID)
+);
+
+/* ===============================
+   Layer 2 — User Management
+   =============================== */
+
+CREATE TABLE Users (
+    UserID INT IDENTITY(1,1) PRIMARY KEY,
+    Name NVARCHAR(MAX) NOT NULL,
+    FirstName NVARCHAR(MAX),
+    LastName NVARCHAR(MAX),
+    Role NVARCHAR(MAX) NOT NULL,
+    Username NVARCHAR(MAX) NOT NULL,
+    Password NVARCHAR(MAX) NOT NULL,
+    Email NVARCHAR(MAX),
+    Phone NVARCHAR(MAX),
+    Address NVARCHAR(MAX),
+    Age INT,
+    Sex NVARCHAR(MAX),
+    CafeID INT,
+    BranchID INT,
+    CreatedBy INT,
+    IsActive BIT NOT NULL,
+    CreatedAt DATETIME2,
+    DeactivatedAt DATETIME2,
+    DeactivationReason NVARCHAR(MAX),
+    FailedLoginAttempts INT NOT NULL DEFAULT 0,
+    LastFailedLoginAt DATETIME2,
+    LockedUntil DATETIME2,
+    MustChangePassword BIT NOT NULL DEFAULT 0,
+    FOREIGN KEY (CafeID) REFERENCES Cafe(CafeID),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (CreatedBy) REFERENCES Users(UserID)
+);
+
+CREATE TABLE EmailVerification (
+    VerificationID INT IDENTITY(1,1) PRIMARY KEY,
+    Email NVARCHAR(MAX) NOT NULL,
+    VerificationCode NVARCHAR(MAX) NOT NULL,
+    IsVerified BIT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME2,
+    ExpiresAt DATETIME2,
+    VerifiedAt DATETIME2
+);
+
+/* ===============================
+   Layer 3 — Subscription System
+   =============================== */
+
+CREATE TABLE SubscriptionPlan (
+    PlanID INT IDENTITY(1,1) PRIMARY KEY,
+    PlanName NVARCHAR(MAX) NOT NULL,
+    Price DECIMAL(18,2),
+    DurationDays INT,
+    Features NVARCHAR(MAX) NOT NULL,
+    MaxBranches INT NOT NULL,
+    MaxEmployees INT NOT NULL,
+    IsArchived BIT NOT NULL DEFAULT 0,
+    ArchivedAt DATETIME2
+);
+
+CREATE TABLE Subscription (
+    SubscriptionID INT IDENTITY(1,1) PRIMARY KEY,
+    CafeID INT NOT NULL,
+    PlanID INT NOT NULL,
+    StartDate DATETIME2,
+    EndDate DATETIME2,
+    Status NVARCHAR(MAX) NOT NULL,
+    PaymentReference NVARCHAR(MAX),
+    RequestedAt DATETIME2,
+    ApprovedAt DATETIME2,
+    ApprovedBy INT,
+    RejectionReason NVARCHAR(MAX),
+    FOREIGN KEY (CafeID) REFERENCES Cafe(CafeID),
+    FOREIGN KEY (PlanID) REFERENCES SubscriptionPlan(PlanID),
+    FOREIGN KEY (ApprovedBy) REFERENCES Users(UserID)
+);
+
+/* ===============================
+   Layer 4 — Product System
+   =============================== */
+
+CREATE TABLE Product (
+    ProductID INT IDENTITY(1,1) PRIMARY KEY,
+    CafeID INT, -- For cafe-level product templates (Owner creates)
+    BranchID INT, -- For branch-specific products (Manager creates)
+    Name NVARCHAR(MAX) NOT NULL,
+    Category NVARCHAR(MAX) NOT NULL,
+    Price DECIMAL(18,2),
+    Status NVARCHAR(MAX) NOT NULL,
+    FOREIGN KEY (CafeID) REFERENCES Cafe(CafeID),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID)
+);
+
+/* ===============================
+   Layer 5 — POS Orders
+   =============================== */
+
+CREATE TABLE Orders (
+    OrderID INT IDENTITY(1,1) PRIMARY KEY,
+    BranchID INT NOT NULL,
+    UserID INT NOT NULL,
+    OrderDate DATETIME2,
+    TotalAmount DECIMAL(18,2),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (UserID) REFERENCES Users(UserID)
+);
+
+CREATE TABLE OrderItem (
+    OrderItemID INT IDENTITY(1,1) PRIMARY KEY,
+    OrderID INT NOT NULL,
+    ProductID INT NOT NULL,
+    Quantity INT,
+    UnitPrice DECIMAL(18,2),
+    SubTotal DECIMAL(18,2),
+    FOREIGN KEY (OrderID) REFERENCES Orders(OrderID),
+    FOREIGN KEY (ProductID) REFERENCES Product(ProductID)
+);
+
+CREATE TABLE Receipt (
+    ReceiptID INT IDENTITY(1,1) PRIMARY KEY,
+    OrderID INT NOT NULL,
+    ReceiptNumber NVARCHAR(MAX) NOT NULL,
+    IssuedAt DATETIME2,
+    FOREIGN KEY (OrderID) REFERENCES Orders(OrderID)
+);
+
+/* ===============================
+   Layer 6 — Inventory System
+   =============================== */
+
+CREATE TABLE InventoryItem (
+    ItemID INT IDENTITY(1,1) PRIMARY KEY,
+    BranchID INT NOT NULL,
+    Name NVARCHAR(MAX) NOT NULL,
+    Unit NVARCHAR(MAX) NOT NULL,
+    Quantity DECIMAL(18,2),
+    Threshold DECIMAL(18,2), -- Reorder level / minimum stock
+    CostPerUnit DECIMAL(18,2), -- Average cost per unit
+    Status NVARCHAR(MAX) NOT NULL DEFAULT 'Active',
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID)
+);
+
+CREATE TABLE StockMovement (
+    MovementID INT IDENTITY(1,1) PRIMARY KEY,
+    ItemID INT NOT NULL,
+    BranchID INT NOT NULL,
+    MovementType NVARCHAR(MAX) NOT NULL,
+    Quantity DECIMAL(18,2),
+    ReferenceID INT,
+    MovementDate DATETIME2,
+    RecordedBy INT NOT NULL,
+    FOREIGN KEY (ItemID) REFERENCES InventoryItem(ItemID),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (RecordedBy) REFERENCES Users(UserID)
+);
+
+CREATE TABLE StockIn (
+    StockInID INT IDENTITY(1,1) PRIMARY KEY,
+    BranchID INT NOT NULL,
+    SupplierID INT,
+    SupplierOrderID INT,
+    ReceivedBy INT NOT NULL,
+    DateReceived DATETIME2,
+    Remarks NVARCHAR(MAX),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (SupplierID) REFERENCES Supplier(SupplierID),
+    FOREIGN KEY (SupplierOrderID) REFERENCES SupplierOrder(SupplierOrderID),
+    FOREIGN KEY (ReceivedBy) REFERENCES Users(UserID)
+);
+
+CREATE TABLE StockInItem (
+    StockInItemID INT IDENTITY(1,1) PRIMARY KEY,
+    StockInID INT NOT NULL,
+    ItemID INT NOT NULL,
+    QuantityReceived DECIMAL(18,2),
+    UnitCost DECIMAL(18,2),
+    BatchNumber NVARCHAR(MAX),
+    ExpirationDate DATETIME2,
+    FOREIGN KEY (StockInID) REFERENCES StockIn(StockInID),
+    FOREIGN KEY (ItemID) REFERENCES InventoryItem(ItemID)
+);
+
+CREATE TABLE StockOut (
+    StockOutID INT IDENTITY(1,1) PRIMARY KEY,
+    BranchID INT NOT NULL,
+    RecordedBy INT NOT NULL,
+    DateRemoved DATETIME2,
+    Remarks NVARCHAR(MAX),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (RecordedBy) REFERENCES Users(UserID)
+);
+
+CREATE TABLE StockOutItem (
+    StockOutItemID INT IDENTITY(1,1) PRIMARY KEY,
+    StockOutID INT NOT NULL,
+    ItemID INT NOT NULL,
+    QuantityRemoved DECIMAL(18,2),
+    Reason NVARCHAR(MAX) NOT NULL, -- Waste, Spoilage, Damage, etc.
+    FOREIGN KEY (StockOutID) REFERENCES StockOut(StockOutID),
+    FOREIGN KEY (ItemID) REFERENCES InventoryItem(ItemID)
+);
+
+CREATE TABLE ProductRecipe (
+    RecipeID INT IDENTITY(1,1) PRIMARY KEY,
+    ProductID INT NOT NULL,
+    ItemID INT NOT NULL,
+    QuantityRequired DECIMAL(18,2),
+    FOREIGN KEY (ProductID) REFERENCES Product(ProductID),
+    FOREIGN KEY (ItemID) REFERENCES InventoryItem(ItemID)
+);
+
+CREATE TABLE ProductRecipeTemplate (
+    TemplateID INT IDENTITY(1,1) PRIMARY KEY,
+    ProductID INT NOT NULL,
+    IngredientName NVARCHAR(MAX) NOT NULL,
+    QuantityRequired DECIMAL(18,2),
+    Unit NVARCHAR(MAX) NOT NULL,
+    FOREIGN KEY (ProductID) REFERENCES Product(ProductID)
+);
+
+/* ===============================
+   Layer 7 — Supplier System
+   =============================== */
+
+CREATE TABLE Supplier (
+    SupplierID INT IDENTITY(1,1) PRIMARY KEY,
+    Name NVARCHAR(MAX) NOT NULL,
+    Contact NVARCHAR(MAX) NOT NULL,
+    Email NVARCHAR(MAX) NOT NULL,
+    PhoneNumber NVARCHAR(MAX) NOT NULL,
+    Address NVARCHAR(MAX) NOT NULL,
+    PaymentTerms NVARCHAR(MAX) NOT NULL,
+    Status NVARCHAR(MAX) NOT NULL,
+    CreatedDate DATETIME2
+);
+
+CREATE TABLE SupplierOrder (
+    SupplierOrderID INT IDENTITY(1,1) PRIMARY KEY,
+    SupplierID INT NOT NULL,
+    BranchID INT NOT NULL,
+    CreatedBy INT NOT NULL,
+    OrderDate DATETIME2,
+    ExpectedDelivery DATETIME2,
+    Status NVARCHAR(MAX) NOT NULL DEFAULT 'Pending',
+    TotalAmount DECIMAL(18,2),
+    FOREIGN KEY (SupplierID) REFERENCES Supplier(SupplierID),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (CreatedBy) REFERENCES Users(UserID)
+);
+
+CREATE TABLE SupplierOrderItem (
+    SupplierOrderItemID INT IDENTITY(1,1) PRIMARY KEY,
+    SupplierOrderID INT NOT NULL,
+    ItemID INT NOT NULL,
+    Quantity DECIMAL(18,2),
+    Cost DECIMAL(18,2),
+    FOREIGN KEY (SupplierOrderID) REFERENCES SupplierOrder(SupplierOrderID),
+    FOREIGN KEY (ItemID) REFERENCES InventoryItem(ItemID)
+);
+
+/* ===============================
+   Layer 8 — Finance System
+   =============================== */
+
+CREATE TABLE Expense (
+    ExpenseID INT IDENTITY(1,1) PRIMARY KEY,
+    BranchID INT NOT NULL,
+    RecordedBy INT NOT NULL,
+    Category NVARCHAR(MAX) NOT NULL,
+    Amount DECIMAL(18,2),
+    ExpenseDate DATETIME2,
+    Description NVARCHAR(MAX) NOT NULL,
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (RecordedBy) REFERENCES Users(UserID)
+);
+
+CREATE TABLE FinancialTransaction (
+    TransactionID INT IDENTITY(1,1) PRIMARY KEY,
+    BranchID INT NOT NULL,
+    OrderID INT,
+    Type NVARCHAR(MAX) NOT NULL,
+    Amount DECIMAL(18,2),
+    TransactionDate DATETIME2,
+    Description NVARCHAR(MAX) NOT NULL,
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (OrderID) REFERENCES Orders(OrderID)
+);
+
+/* ===============================
+   Layer 9 — Analytics
+   =============================== */
+
+CREATE TABLE SalesSummary (
+    SalesID INT IDENTITY(1,1) PRIMARY KEY,
+    BranchID INT NOT NULL,
+    SummaryDate DATETIME2,
+    TotalOrders INT,
+    TotalSales DECIMAL(18,2),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID)
+);
+
+CREATE TABLE AIPrediction (
+    PredictionID INT IDENTITY(1,1) PRIMARY KEY,
+    CafeID INT NOT NULL,
+    BranchID INT NOT NULL,
+    ResultData NVARCHAR(MAX) NOT NULL,
+    RiskScore DECIMAL(18,2),
+    GeneratedAt DATETIME2,
+    FOREIGN KEY (CafeID) REFERENCES Cafe(CafeID),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID)
+);
+
+CREATE TABLE Report (
+    ReportID INT IDENTITY(1,1) PRIMARY KEY,
+    CafeID INT NOT NULL,
+    BranchID INT NOT NULL,
+    GeneratedBy INT NOT NULL,
+    ReportType NVARCHAR(MAX) NOT NULL,
+    GeneratedAt DATETIME2,
+    FOREIGN KEY (CafeID) REFERENCES Cafe(CafeID),
+    FOREIGN KEY (BranchID) REFERENCES Branch(BranchID),
+    FOREIGN KEY (GeneratedBy) REFERENCES Users(UserID)
+);
+
+/* ===============================
+   Layer 10 — Security
+   =============================== */
+
+CREATE TABLE AuditLog (
+    AuditID INT IDENTITY(1,1) PRIMARY KEY,
+    UserID INT NOT NULL,
+    Action NVARCHAR(MAX) NOT NULL,
+    TableAffected NVARCHAR(MAX) NOT NULL,
+    RecordID INT,
+    Description NVARCHAR(MAX) NOT NULL,
+    CreatedAt DATETIME2,
+    IPAddress NVARCHAR(MAX) NOT NULL,
+    FOREIGN KEY (UserID) REFERENCES Users(UserID)
+);
